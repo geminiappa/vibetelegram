@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Telegram Web</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        :root {
+            --bg-sidebar: #0f1419;
+            --bg-chat: #0a0e13;
+            --bg-header: #151e27;
+            --bg-input: #1e2a36;
+            --bg-msg-in: #1e2a36;
+            --bg-msg-out: #2b6f9e;
+            --tg-blue: #4a9eff;
+            --tg-hover: #1e2a36;
+            --text-main: #f0f4fa;
+            --text-sub: #8899aa;
+            --unread-badge: #4a9eff;
+            --reply-border: #4a9eff;
+            --chat-theme-color: #2b6f9e;
+            --shadow-sm: 0 2px 8px rgba(0,0,0,0.4);
+            --shadow-md: 0 8px 24px rgba(0,0,0,0.5);
+            --radius-lg: 16px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
+            --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        html, body { height: 100%; width: 100%; overflow: hidden; background-color: var(--bg-sidebar); color: var(--text-main); }
+        body { display: flex; flex-direction: column; position: fixed; inset: 0; }
+
+        /* Стильный скролл */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--tg-blue); border-radius: 4px; }
+
+        .top-banner {
+            height: 44px; background: rgba(15,20,25,0.92); backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 20px; 
+            font-size: 14px; color: #d1d5db; flex-shrink: 0; z-index: 10;
+            font-weight: 500;
+        }
+        .top-banner i { color: var(--tg-blue); margin-right: 6px; }
+        .btn-profile-top { 
+            background: var(--tg-blue); color: white; border: none; padding: 6px 16px; 
+            border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 500; 
+            display: flex; align-items: center; gap: 8px;
+            transition: var(--transition);
+            box-shadow: 0 2px 8px rgba(74,158,255,0.3);
+        }
+        .btn-profile-top:hover { transform: scale(1.04); box-shadow: 0 4px 12px rgba(74,158,255,0.4); }
+
+        .main-layout { flex: 1; display: flex; position: relative; width: 100%; height: calc(100% - 44px); overflow: hidden; }
+        
+        .sidebar { width: 360px; background: var(--bg-sidebar); border-right: 1px solid rgba(255,255,255,0.04); display: flex; flex-direction: column; height: 100%; z-index: 2; }
+        .sidebar-header { padding: 14px 16px; background: var(--bg-sidebar); }
+        .search-wrapper { position: relative; display: flex; align-items: center; }
+        .search-wrapper i { position: absolute; left: 14px; color: var(--text-sub); font-size: 14px; }
+        .search-input { 
+            width: 100%; background: var(--bg-input); border: 1px solid rgba(255,255,255,0.06); border-radius: 24px; 
+            padding: 10px 16px 10px 40px; color: white; font-size: 14px; outline: none;
+            transition: var(--transition);
+        }
+        .search-input:focus { border-color: var(--tg-blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.2); }
+
+        .chat-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+        .chat-item { 
+            display: flex; align-items: center; padding: 10px 16px; gap: 14px; 
+            cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.02); 
+            transition: var(--transition);
+            border-radius: 8px; margin: 0 6px;
+        }
+        .chat-item:hover { background: var(--tg-hover); transform: translateX(2px); }
+        .chat-item.active { background: var(--bg-msg-out); box-shadow: 0 2px 8px rgba(43,111,158,0.3); }
+
+        .avatar-container { position: relative; flex-shrink: 0; width: 48px; height: 48px; }
+        .avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: #242f3d; display: block; flex-shrink: 0; }
+        .saved-avatar { background: var(--tg-blue); display: flex; align-items: center; justify-content: center; font-size: 22px; color: white; }
+
+        .chat-item-info { flex: 1; overflow: hidden; }
+        .chat-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+        .chat-item-title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .chat-item-time { font-size: 11px; color: var(--text-sub); }
+        .chat-item-bottom { display: flex; justify-content: space-between; align-items: center; }
+        .chat-item-preview { font-size: 13px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; display: flex; align-items: center; gap: 4px; }
+        .preview-status { font-size: 11px; color: var(--text-sub); margin-right: 2px; }
+        .preview-status.read { color: #64b5f6; }
+        .unread-badge { background: var(--unread-badge); color: white; border-radius: 12px; padding: 2px 8px; font-size: 11px; font-weight: bold; min-width: 20px; text-align: center; box-shadow: 0 2px 6px rgba(74,158,255,0.4); }
+
+        .chat-window { flex: 1; display: flex; flex-direction: column; background: var(--bg-chat); height: 100%; z-index: 1; position: relative; }
+        .chat-header { 
+            height: 60px; background: rgba(21,30,39,0.9); backdrop-filter: blur(12px);
+            display: flex; align-items: center; padding: 0 16px; gap: 12px; 
+            border-bottom: 1px solid rgba(255,255,255,0.04); flex-shrink: 0; cursor: pointer;
+            transition: var(--transition);
+        }
+        .chat-header:hover { background: rgba(21,30,39,0.98); }
+        .btn-back { display: none; background: none; border: none; color: var(--tg-blue); font-size: 22px; padding: 6px; cursor: pointer; margin-right: 2px; }
+        .chat-header-info { flex: 1; overflow: hidden; }
+        .chat-header-info h4 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 8px; }
+        .online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4ade80; flex-shrink: 0; box-shadow: 0 0 8px rgba(74,222,128,0.5); animation: pulse-dot 1.5s infinite; }
+        @keyframes pulse-dot { 0% { opacity: 0.6; } 50% { opacity: 1; } 100% { opacity: 0.6; } }
+        .typing-dots { display: inline-flex; gap: 2px; align-items: center; margin-left: 4px; }
+        .typing-dots span { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--tg-blue); animation: typing-bounce 1.4s infinite; }
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-8px); opacity: 1; } }
+        .chat-header-info p { font-size: 13px; color: var(--text-sub); margin-top: 2px; transition: var(--transition); }
+        .chat-header-info p.online { color: #4ade80; }
+
+        .messages-area { 
+            flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 6px; 
+            -webkit-overflow-scrolling: touch; scroll-behavior: smooth;
+        }
+        
+        .msg-bubble { 
+            max-width: 75%; padding: 10px 16px; border-radius: 18px 18px 18px 6px; 
+            background: var(--bg-msg-in); font-size: 15px; line-height: 1.5;
+            align-self: flex-start; 
+            word-break: break-word; position: relative; cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+            animation: msgSlide 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+            transform-origin: bottom left;
+            transition: var(--transition);
+        }
+        .msg-outgoing { 
+            align-self: flex-end; border-radius: 18px 18px 6px 18px; 
+            background: var(--chat-theme-color);
+            transform-origin: bottom right;
+            box-shadow: 0 2px 12px rgba(43,111,158,0.3);
+        }
+        @keyframes msgSlide {
+            0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .msg-system {
+            align-self: center;
+            background: rgba(255,255,255,0.06);
+            border-radius: 20px;
+            padding: 6px 18px;
+            font-size: 13px;
+            color: var(--text-sub);
+            max-width: 80%;
+            text-align: center;
+            cursor: default;
+            box-shadow: none;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255,255,255,0.04);
+        }
+        .msg-system .msg-meta { display: none; }
+        .msg-system .btn-reply-msg { display: none; }
+
+        .media-container { 
+            position: relative; border-radius: 12px; overflow: hidden; margin-top: 4px; 
+            display: inline-block; background: #0a0e13; min-width: 180px; min-height: 120px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        .msg-media { max-width: 100%; max-height: 340px; border-radius: 12px; display: block; object-fit: cover; transition: filter 0.3s ease; }
+        .media-loading .msg-media { filter: blur(12px) brightness(0.6); }
+
+        .upload-overlay {
+            position: absolute; inset: 0; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; background: rgba(0,0,0,0.5);
+            color: white; font-size: 13px; font-weight: 500; border-radius: 12px; backdrop-filter: blur(4px);
+        }
+        .progress-ring { width: 48px; height: 48px; margin-bottom: 6px; }
+        .progress-ring-circle {
+            stroke: var(--tg-blue); stroke-width: 4; fill: transparent;
+            stroke-dasharray: 126; stroke-dashoffset: 126;
+            transition: stroke-dashoffset 0.1s linear;
+            transform: rotate(-90deg); transform-origin: 50% 50%;
+        }
+
+        .btn-reply-msg { 
+            position: absolute; right: -36px; top: 50%; transform: translateY(-50%); 
+            background: rgba(255,255,255,0.06); border: none; color: var(--text-sub); font-size: 14px; 
+            opacity: 0; transition: var(--transition); cursor: pointer; padding: 8px; 
+            border-radius: 50%; backdrop-filter: blur(4px);
+        }
+        .msg-outgoing .btn-reply-msg { right: auto; left: -36px; }
+        .msg-bubble:hover .btn-reply-msg { opacity: 0.8; }
+        .btn-reply-msg:hover { background: rgba(255,255,255,0.12); color: white; }
+
+        .reply-quote-box { 
+            border-left: 3px solid var(--reply-border); 
+            background: rgba(0,0,0,0.15); padding: 4px 10px; 
+            border-radius: 0 8px 8px 0; margin-bottom: 6px; font-size: 13px; cursor: pointer;
+            transition: var(--transition);
+        }
+        .reply-quote-box:hover { background: rgba(0,0,0,0.25); }
+        .reply-quote-author { color: var(--tg-blue); font-weight: 600; margin-bottom: 2px; font-size: 12px; }
+        .reply-quote-text { color: #d1d5db; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+
+        .reply-preview-bar { 
+            background: rgba(21,30,39,0.95); backdrop-filter: blur(8px);
+            padding: 8px 16px; display: flex; align-items: center; gap: 12px; 
+            border-top: 1px solid rgba(255,255,255,0.04);
+            animation: slideUp 0.2s ease;
+        }
+        @keyframes slideUp { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: translateY(0); } }
+        .reply-preview-bar i { color: var(--tg-blue); font-size: 18px; }
+        .reply-preview-content { flex: 1; overflow: hidden; }
+        .reply-preview-title { font-size: 13px; font-weight: 600; color: var(--tg-blue); }
+        .reply-preview-text { font-size: 13px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .btn-close-reply { background: none; border: none; color: var(--text-sub); font-size: 18px; cursor: pointer; transition: var(--transition); }
+        .btn-close-reply:hover { color: white; transform: rotate(90deg); }
+
+        .msg-meta { 
+            display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; 
+            font-size: 11px; color: rgba(255,255,255,0.6); float: right; margin-left: 10px; margin-top: 4px; 
+            user-select: none;
+        }
+        .media-meta {
+            position: absolute; bottom: 8px; right: 8px; background: rgba(0,0,0,0.6); 
+            padding: 2px 8px; border-radius: 12px; backdrop-filter: blur(6px); margin: 0; float: none;
+            font-size: 11px;
+        }
+
+        .msg-status-icon { font-size: 12px; transition: color 0.3s; }
+        .msg-status-icon.read { color: #64b5f6; }
+        .msg-status-icon.sending { color: rgba(255,255,255,0.4); }
+
+        .reactions-container { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+        .reaction-chip { 
+            background: rgba(0,0,0,0.25); border-radius: 12px; padding: 2px 8px; font-size: 14px; 
+            display: flex; align-items: center; gap: 2px; 
+            border: 1px solid rgba(255,255,255,0.06);
+            backdrop-filter: blur(4px);
+            transition: var(--transition);
+        }
+        .reaction-chip:hover { transform: scale(1.05); }
+        
+        .reactions-picker { 
+            position: absolute; top: -50px; left: 0; background: #1e2a36; border-radius: 24px; 
+            padding: 6px 12px; display: flex; gap: 6px; box-shadow: var(--shadow-md); z-index: 20; 
+            border: 1px solid rgba(255,255,255,0.06);
+            animation: popIn 0.15s ease;
+        }
+        @keyframes popIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .reaction-btn { font-size: 20px; cursor: pointer; transition: var(--transition); padding: 2px; }
+        .reaction-btn:hover { transform: scale(1.4); }
+
+        .chat-input-bar {
+            padding: 12px 16px; background: rgba(21,30,39,0.95); backdrop-filter: blur(8px);
+            display: flex; align-items: center; gap: 12px; flex-shrink: 0; z-index: 5;
+            border-top: 1px solid rgba(255,255,255,0.04);
+        }
+        .chat-input { 
+            flex: 1; background: var(--bg-input); border: 1px solid rgba(255,255,255,0.06); 
+            border-radius: 24px; padding: 10px 18px; color: white; font-size: 15px; 
+            outline: none; transition: var(--transition);
+        }
+        .chat-input:focus { border-color: var(--tg-blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.15); }
+        .icon-btn { 
+            background: none; border: none; color: var(--text-sub); font-size: 22px; 
+            cursor: pointer; padding: 6px; display: flex; align-items: center; justify-content: center; 
+            transition: var(--transition);
+            border-radius: 50%;
+            width: 40px; height: 40px;
+        }
+        .icon-btn:hover { color: var(--tg-blue); background: rgba(74,158,255,0.1); }
+        .icon-btn.send { color: var(--tg-blue); background: rgba(74,158,255,0.15); }
+        .icon-btn.send:hover { background: rgba(74,158,255,0.25); transform: scale(1.05); }
+
+        /* Модалки */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); display: flex; justify-content: center; align-items: center; z-index: 1000; padding: 16px; animation: fadeIn 0.2s ease; }
+        @keyframes fadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+        .modal-card { 
+            background: var(--bg-header); padding: 24px; border-radius: var(--radius-lg); 
+            width: 100%; max-width: 400px; text-align: center; box-shadow: var(--shadow-md);
+            animation: scaleIn 0.2s ease;
+        }
+        @keyframes scaleIn { 0% { transform: scale(0.92); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .avatar-upload-box { width: 96px; height: 96px; margin: 0 auto 14px; position: relative; cursor: pointer; }
+        .avatar-upload-box img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid var(--tg-blue); }
+        .avatar-upload-box i { position: absolute; bottom: 4px; right: 4px; background: var(--tg-blue); color: white; padding: 6px; border-radius: 50%; font-size: 14px; }
+
+        .form-input { 
+            width: 100%; padding: 12px 14px; margin: 6px 0 12px; 
+            background: var(--bg-input); border: 1px solid rgba(255,255,255,0.06); 
+            border-radius: var(--radius-sm); color: white; outline: none; font-size: 14px;
+            transition: var(--transition);
+        }
+        .form-input:focus { border-color: var(--tg-blue); box-shadow: 0 0 0 2px rgba(74,158,255,0.15); }
+        .form-label { font-size: 13px; color: var(--text-sub); text-align: left; display: block; margin-top: 6px; font-weight: 500; }
+        .form-select { width: 100%; padding: 10px; margin: 4px 0 12px; background: var(--bg-input); color: white; border: 1px solid rgba(255,255,255,0.06); border-radius: var(--radius-sm); outline: none; }
+        .btn-action { 
+            width: 100%; padding: 12px; background: var(--tg-blue); border: none; color: white; 
+            border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; font-size: 15px; 
+            margin-top: 6px; transition: var(--transition);
+            box-shadow: 0 2px 8px rgba(74,158,255,0.3);
+        }
+        .btn-action:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(74,158,255,0.4); }
+        .btn-action.secondary { background: var(--bg-input); box-shadow: none; }
+        .btn-action.secondary:hover { background: #2a3a4a; }
+
+        .nav-tabs-modal { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+        .nav-tab-item { flex: 1; padding: 10px 0; font-size: 14px; color: var(--text-sub); cursor: pointer; font-weight: 500; transition: var(--transition); }
+        .nav-tab-item.active { color: var(--tg-blue); border-bottom: 2px solid var(--tg-blue); }
+
+        .editor-container { width: 100%; max-width: 500px; background: var(--bg-header); border-radius: var(--radius-lg); overflow: hidden; display: flex; flex-direction: column; max-height: 90vh; }
+        .editor-header { padding: 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.04); }
+        .editor-body { flex: 1; max-height: 60vh; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+        .editor-body img { max-width: 100%; max-height: 100%; display: block; }
+        .editor-toolbar { padding: 12px 16px; display: flex; gap: 10px; justify-content: center; background: var(--bg-input); flex-wrap: wrap; }
+        .editor-btn { background: rgba(255,255,255,0.06); border: none; color: white; padding: 8px 14px; border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: var(--transition); }
+        .editor-btn:hover { background: var(--tg-blue); transform: scale(1.04); }
+        .editor-footer { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--bg-header); }
+
+        /* Профиль собеседника */
+        .peer-profile-card {
+            background: var(--bg-header);
+            border-radius: var(--radius-lg);
+            width: 100%;
+            max-width: 400px;
+            padding: 28px 24px 24px;
+            text-align: center;
+            box-shadow: var(--shadow-md);
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: scaleIn 0.2s ease;
+        }
+        .peer-profile-avatar {
+            width: 110px; height: 110px; border-radius: 50%; object-fit: cover;
+            margin: 0 auto 14px; border: 4px solid var(--tg-blue);
+            display: block; cursor: pointer;
+            transition: var(--transition);
+            box-shadow: 0 4px 16px rgba(74,158,255,0.3);
+        }
+        .peer-profile-avatar:hover { transform: scale(1.04); }
+        .peer-profile-name { font-size: 22px; font-weight: 600; margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .contact-edit-btn { background: none; border: none; color: var(--tg-blue); font-size: 16px; cursor: pointer; transition: var(--transition); padding: 4px; }
+        .contact-edit-btn:hover { transform: scale(1.2); }
+        .peer-profile-username { color: var(--tg-blue); font-size: 15px; margin-top: 2px; }
+        .peer-profile-status { font-size: 14px; color: var(--text-sub); margin-top: 4px; }
+        .peer-profile-status.online { color: #4ade80; }
+        .peer-profile-about {
+            background: var(--bg-input);
+            padding: 14px 16px;
+            border-radius: var(--radius-sm);
+            margin-top: 16px;
+            text-align: left;
+            border: 1px solid rgba(255,255,255,0.04);
+        }
+        .peer-profile-about-label { font-size: 12px; color: var(--text-sub); display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .peer-profile-about-text { font-size: 14px; color: #fff; word-break: break-word; }
+
+        .theme-picker { margin-top: 18px; text-align: left; }
+        .theme-picker-label { font-size: 13px; color: var(--text-sub); display: block; margin-bottom: 8px; font-weight: 500; }
+        .theme-colors { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+        .theme-color-circle {
+            width: 36px; height: 36px; border-radius: 50%;
+            border: 2px solid transparent; cursor: pointer;
+            transition: var(--transition);
+            flex-shrink: 0;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        .theme-color-circle:hover { transform: scale(1.12); border-color: rgba(255,255,255,0.3); }
+        .theme-color-circle.active { border-color: white; transform: scale(1.15); box-shadow: 0 0 12px rgba(255,255,255,0.2); }
+
+        .peer-profile-btn {
+            margin-top: 18px;
+            background: var(--tg-blue);
+            border: none;
+            color: white;
+            padding: 12px 20px;
+            border-radius: var(--radius-sm);
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            font-size: 15px;
+            transition: var(--transition);
+            box-shadow: 0 2px 8px rgba(74,158,255,0.3);
+        }
+        .peer-profile-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(74,158,255,0.4); }
+
+        .contact-edit-area { margin-top: 12px; }
+        .contact-edit-area .form-input { margin: 6px 0 10px; }
+
+        @media (max-width: 768px) {
+            .sidebar { width: 100%; position: absolute; inset: 0; transform: translateX(0); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+            .chat-window { width: 100%; position: absolute; inset: 0; transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+            .mobile-chat-open .sidebar { transform: translateX(-100%); }
+            .mobile-chat-open .chat-window { transform: translateX(0); z-index: 5; }
+            .btn-back { display: block; }
+            .messages-area { padding: 12px 14px; gap: 6px; }
+            .msg-bubble { max-width: 85%; padding: 8px 14px; border-radius: 18px 18px 18px 6px; font-size: 15px; }
+            .msg-outgoing { border-radius: 18px 18px 6px 18px; }
+            .btn-reply-msg { right: 4px; top: 4px; transform: none; opacity: 0.7; background: rgba(0,0,0,0.2); width: 28px; height: 28px; font-size: 12px; }
+            .msg-outgoing .btn-reply-msg { right: auto; left: 4px; }
+            .chat-input-bar { padding: 8px 12px; gap: 8px; }
+            .chat-input { padding: 8px 14px; font-size: 15px; }
+            .avatar-img { width: 42px; height: 42px; }
+            .peer-profile-card { padding: 20px 16px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-banner">
+        <span><i class="fa-brands fa-telegram"></i> Telegram Web</span>
+        <button class="btn-profile-top" onclick="openProfileModal()">
+            <i class="fa-solid fa-user-gear"></i> Настройки
+        </button>
+    </div>
+
+    <!-- Модалка настроек -->
+    <div id="profile-modal" class="modal-overlay" style="display:none;">
+        <div class="modal-card">
+            <div class="nav-tabs-modal">
+                <div id="tab-btn-profile" class="nav-tab-item active" onclick="switchModalTab('profile')">Профиль</div>
+                <div id="tab-btn-privacy" class="nav-tab-item" onclick="switchModalTab('privacy')">Конфиденциальность</div>
+            </div>
+            <div id="modal-tab-profile">
+                <div class="avatar-upload-box" onclick="document.getElementById('avatar-file-input').click()">
+                    <img id="profile-avatar-preview" src="" alt="Avatar">
+                    <i class="fa-solid fa-camera"></i>
+                </div>
+                <input type="file" id="avatar-file-input" accept="image/*" style="display:none;" onchange="handleProfileAvatarUpload(event)">
+                <span class="form-label">Имя</span>
+                <input type="text" id="input-fullname" class="form-input" placeholder="Имя">
+                <span class="form-label">Юзернейм</span>
+                <input type="text" id="input-username" class="form-input" placeholder="Юзернейм" oninput="cleanUsername(this)">
+                <span class="form-label">О себе</span>
+                <textarea id="input-about" class="form-input" style="height: 60px; resize: none;" placeholder="Пара слов о себе..."></textarea>
+            </div>
+            <div id="modal-tab-privacy" style="display:none;">
+                <span class="form-label">Кто видит мой статус "В сети"?</span>
+                <select id="privacy-online" class="form-select">
+                    <option value="everybody">Все</option>
+                    <option value="nobody">Никто</option>
+                </select>
+                <span class="form-label">Кто видит блок "О себе"?</span>
+                <select id="privacy-about" class="form-select">
+                    <option value="everybody">Все</option>
+                    <option value="nobody">Никто</option>
+                </select>
+            </div>
+            <button class="btn-action" onclick="saveProfile()">Сохранить</button>
+        </div>
+    </div>
+
+    <!-- Модалка профиля собеседника -->
+    <div id="peer-profile-modal" class="modal-overlay" style="display:none;" onclick="if(event.target===this) this.style.display='none'">
+        <div class="peer-profile-card" onclick="event.stopPropagation()">
+            <img id="peer-avatar" class="peer-profile-avatar" src="" alt="" onclick="changeContactAvatar()">
+            <div style="display:flex; align-items:center; justify-content:center; gap:6px;">
+                <span id="peer-name" class="peer-profile-name">-</span>
+                <button class="contact-edit-btn" onclick="toggleContactEdit()"><i class="fa-solid fa-pen"></i></button>
+            </div>
+            <div id="peer-username" class="peer-profile-username">-</div>
+            <div id="peer-status-text" class="peer-profile-status">-</div>
+            <div class="peer-profile-about">
+                <span class="peer-profile-about-label">О себе</span>
+                <span id="peer-about" class="peer-profile-about-text">-</span>
+            </div>
+
+            <div id="contact-edit-area" class="contact-edit-area" style="display:none;">
+                <input type="text" id="contact-name-edit" class="form-input" placeholder="Имя для контакта">
+                <input type="file" id="contact-avatar-input" accept="image/*" style="display:none;" onchange="handleContactAvatarChange(event)">
+                <button class="btn-action secondary" onclick="document.getElementById('contact-avatar-input').click()">Изменить аватар</button>
+                <button class="btn-action" onclick="saveContactEdit()">Сохранить</button>
+            </div>
+
+            <div class="theme-picker">
+                <span class="theme-picker-label">Тема чата</span>
+                <div id="theme-colors" class="theme-colors"></div>
+            </div>
+
+            <button class="peer-profile-btn" onclick="closePeerProfileAndFocus()">Написать</button>
+        </div>
+    </div>
+
+    <!-- Модалка редактора медиа -->
+    <div id="media-editor-modal" class="modal-overlay" style="display:none;">
+        <div class="editor-container">
+            <div class="editor-header">
+                <span style="font-weight:600;" id="editor-title">Редактирование</span>
+                <button style="background:none; border:none; color:white; font-size:20px; cursor:pointer;" onclick="closeMediaEditor()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="editor-body">
+                <img id="editor-image" src="" alt="Edit" style="display:none;">
+                <video id="editor-video" controls style="max-width:100%; max-height:100%; display:none;"></video>
+            </div>
+            <div id="editor-tools-img" class="editor-toolbar">
+                <button class="editor-btn" onclick="rotateEditorImage(-90)"><i class="fa-solid fa-rotate-left"></i> 90°</button>
+                <button class="editor-btn" onclick="rotateEditorImage(90)"><i class="fa-solid fa-rotate-right"></i> 90°</button>
+                <button class="editor-btn" onclick="setCropAspect(NaN)">Свободно</button>
+                <button class="editor-btn" onclick="setCropAspect(1)">1:1</button>
+                <button class="editor-btn" onclick="setCropAspect(4/3)">4:3</button>
+                <button class="editor-btn" onclick="setCropAspect(16/9)">16:9</button>
+            </div>
+            <div class="editor-footer">
+                <button class="editor-btn" style="background:#242f3d;" onclick="closeMediaEditor()">Отмена</button>
+                <button class="editor-btn" style="background:var(--tg-blue); font-weight:600;" onclick="confirmSendMedia()">Отправить</button>
+            </div>
+        </div>
+    </div>
+
+    <input type="file" id="media-file-input" accept="image/*,video/*" style="display:none;" onchange="handleFileSelected(event)">
+
+    <div id="layout-container" class="main-layout">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="search-wrapper">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="search-input" class="search-input" placeholder="Поиск по @username..." oninput="handleSearch()">
+                </div>
+            </div>
+            <div id="chat-list" class="chat-list"></div>
+        </div>
+
+        <div class="chat-window">
+            <div class="chat-header" onclick="viewPeerProfile()">
+                <button class="btn-back" onclick="event.stopPropagation(); closeMobileChat();">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <img id="active-header-avatar" class="avatar-img" src="" alt="" style="display:none;">
+                <div id="saved-header-icon" class="avatar-img saved-avatar" style="display:none;"><i class="fa-solid fa-bookmark"></i></div>
+                <div class="chat-header-info">
+                    <h4 id="active-header-name">Выберите чат</h4>
+                    <p id="active-header-sub">нажмите для информации</p>
+                </div>
+            </div>
+
+            <div id="messages-area" class="messages-area" onclick="closeReactionsPicker()"></div>
+
+            <div id="reply-preview-bar" class="reply-preview-bar" style="display:none;">
+                <i class="fa-solid fa-reply"></i>
+                <div class="reply-preview-content">
+                    <div id="reply-preview-author" class="reply-preview-title">Имя</div>
+                    <div id="reply-preview-text" class="reply-preview-text">Текст сообщения...</div>
+                </div>
+                <button class="btn-close-reply" onclick="cancelReply()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="chat-input-bar">
+                <button class="icon-btn" onclick="document.getElementById('media-file-input').click()" title="Прикрепить">
+                    <i class="fa-solid fa-paperclip"></i>
+                </button>
+                <input type="text" id="msg-input" class="chat-input" placeholder="Сообщение..." onkeydown="if(event.key==='Enter') sendTextMessage()" onfocus="startTyping()" onblur="stopTyping()">
+                <button id="send-btn" class="icon-btn send" onclick="sendTextMessage()">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let myProfile = null;
+        let activePeer = null; 
+        let chatsData = {}; 
+        let peerInfoCache = {}; 
+        let currentReplyMsg = null;
+        let activePickerMsgId = null;
+
+        let cropperInstance = null;
+        let pendingMediaFile = null;
+
+        const SAVED_MESSAGES_KEY = '__SAVED_MESSAGES__';
+        const THEME_COLORS = [
+            { name: 'Синий', color: '#2b6f9e' },
+            { name: 'Зеленый', color: '#2b7a5e' },
+            { name: 'Розовый', color: '#7a3b5c' },
+            { name: 'Фиолетовый', color: '#5b3a7a' },
+            { name: 'Оранжевый', color: '#7a5a3b' },
+            { name: 'Красный', color: '#7a3b3b' }
+        ];
+
+        let typingTimeout = null;
+        let contactEditMode = false;
+
+        function normalizeKey(key) {
+            if (!key) return key;
+            if (key.startsWith('@')) return key;
+            if (key === SAVED_MESSAGES_KEY) return key;
+            return '@' + key;
+        }
+
+        // Уведомления
+        function requestNotificationPermission() {
+            if ("Notification" in window) Notification.requestPermission();
+        }
+        function showDesktopNotification(title, body, icon) {
+            if (!("Notification" in window) || Notification.permission !== "granted") return;
+            const notif = new Notification(title, { body, icon: icon || '/icon.png' });
+            notif.onclick = () => window.focus();
+        }
+
+        function getAvatarUrl(avatar, name) {
+            if (avatar && avatar.length > 5) return avatar;
+            const letter = (name || '?').replace('@','').charAt(0).toUpperCase();
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+                <rect width="100%" height="100%" fill="#2b6f9e"/>
+                <text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-size="45" font-family="Inter, sans-serif" font-weight="bold">${letter}</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+
+        function applyChatTheme(username) {
+            const themeColor = peerInfoCache[username]?.chatTheme || THEME_COLORS[0].color;
+            document.documentElement.style.setProperty('--chat-theme-color', themeColor);
+            document.documentElement.style.setProperty('--tg-blue', themeColor);
+            document.documentElement.style.setProperty('--unread-badge', themeColor);
+            document.documentElement.style.setProperty('--reply-border', themeColor);
+        }
+
+        function addSystemMessage(peerKey, text) {
+            if (!chatsData[peerKey]) chatsData[peerKey] = [];
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            chatsData[peerKey].push({
+                id: 'sys_' + Date.now(),
+                text: text,
+                type: 'system',
+                time: time,
+                isMine: false,
+                read: true,
+                sending: false,
+                reactions: {},
+                replyTo: null,
+                senderName: null
+            });
+            saveChatsToStorage();
+            if (activePeer && activePeer.username === peerKey) {
+                appendMessage(peerKey, chatsData[peerKey][chatsData[peerKey].length - 1]);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            requestNotificationPermission();
+
+            let savedChats = localStorage.getItem('tg_local_chats');
+            if (savedChats) {
+                try {
+                    const parsed = JSON.parse(savedChats);
+                    const normalized = {};
+                    Object.keys(parsed).forEach(key => {
+                        const newKey = normalizeKey(key);
+                        if (!normalized[newKey]) normalized[newKey] = parsed[key];
+                        else normalized[newKey] = normalized[newKey].concat(parsed[key]);
+                    });
+                    chatsData = normalized;
+                } catch(e) {}
+            }
+
+            let savedPeers = localStorage.getItem('tg_local_peers');
+            if (savedPeers) {
+                try {
+                    const parsed = JSON.parse(savedPeers);
+                    const normalized = {};
+                    Object.keys(parsed).forEach(key => {
+                        const newKey = normalizeKey(key);
+                        if (!normalized[newKey]) normalized[newKey] = parsed[key];
+                    });
+                    peerInfoCache = normalized;
+                } catch(e) {}
+            }
+
+            if (!chatsData[SAVED_MESSAGES_KEY]) chatsData[SAVED_MESSAGES_KEY] = [];
+
+            const savedProfile = localStorage.getItem('tg_user_profile');
+            if (savedProfile) {
+                myProfile = JSON.parse(savedProfile);
+                if (myProfile.username && !myProfile.username.startsWith('@')) {
+                    myProfile.username = '@' + myProfile.username;
+                }
+                initSocket();
+                updateSidebar();
+            } else {
+                openProfileModal();
+            }
+        });
+
+        function saveChatsToStorage() {
+            localStorage.setItem('tg_local_chats', JSON.stringify(chatsData));
+            localStorage.setItem('tg_local_peers', JSON.stringify(peerInfoCache));
+        }
+
+        function cleanUsername(input) { input.value = input.value.replace(/[^a-zA-Z0-9_]/g, ''); }
+        function switchModalTab(tab) {
+            document.getElementById('modal-tab-profile').style.display = tab === 'profile' ? 'block' : 'none';
+            document.getElementById('modal-tab-privacy').style.display = tab === 'privacy' ? 'block' : 'none';
+            document.getElementById('tab-btn-profile').className = 'nav-tab-item ' + (tab === 'profile' ? 'active' : '');
+            document.getElementById('tab-btn-privacy').className = 'nav-tab-item ' + (tab === 'privacy' ? 'active' : '');
+        }
+
+        function openProfileModal() {
+            if (myProfile) {
+                document.getElementById('input-fullname').value = myProfile.name || '';
+                document.getElementById('input-username').value = (myProfile.username || '').replace('@','');
+                document.getElementById('input-about').value = myProfile.about || '';
+                document.getElementById('privacy-online').value = (myProfile.privacy && myProfile.privacy.online) || 'everybody';
+                document.getElementById('privacy-about').value = (myProfile.privacy && myProfile.privacy.about) || 'everybody';
+                document.getElementById('profile-avatar-preview').src = getAvatarUrl(myProfile.avatar, myProfile.name);
+            } else {
+                document.getElementById('profile-avatar-preview').src = getAvatarUrl('', 'U');
+            }
+            switchModalTab('profile');
+            document.getElementById('profile-modal').style.display = 'flex';
+        }
+
+        async function handleProfileAvatarUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const form = new FormData();
+            form.append('media', file);
+            try {
+                const res = await fetch('/upload', { method: 'POST', body: form });
+                const data = await res.json();
+                if (data.url) document.getElementById('profile-avatar-preview').src = data.url;
+            } catch(err) { alert('Ошибка загрузки фото!'); }
+        }
+
+        function saveProfile() {
+            const name = document.getElementById('input-fullname').value.trim();
+            let username = document.getElementById('input-username').value.trim();
+            const about = document.getElementById('input-about').value.trim();
+            const avatarSrc = document.getElementById('profile-avatar-preview').src;
+            if (!name || !username) return alert('Заполните имя и юзернейм!');
+            username = '@' + username;
+            myProfile = { 
+                name, about,
+                privacy: {
+                    online: document.getElementById('privacy-online').value,
+                    about: document.getElementById('privacy-about').value
+                },
+                username, avatar: avatarSrc.startsWith('data:image/svg+xml') ? '' : avatarSrc 
+            };
+            localStorage.setItem('tg_user_profile', JSON.stringify(myProfile));
+            document.getElementById('profile-modal').style.display = 'none';
+            if (!socket) initSocket();
+            else socket.emit('register user', myProfile);
+        }
+
+        function initSocket() {
+            socket = io({ extraHeaders: { "ngrok-skip-browser-warning": "true" } });
+            socket.emit('register user', myProfile);
+
+            socket.on('search result', renderSearchResults);
+
+            socket.on('user status changed', (data) => {
+                if (data && data.username) {
+                    const username = normalizeKey(data.username);
+                    if (!peerInfoCache[username]) peerInfoCache[username] = {};
+                    peerInfoCache[username].isOnline = data.isOnline;
+                    peerInfoCache[username].lastSeen = data.lastSeen;
+                    if (data.avatar) peerInfoCache[username].avatar = data.avatar;
+                    if (data.about) peerInfoCache[username].about = data.about;
+                    if (activePeer && activePeer.username === username) {
+                        activePeer.isOnline = data.isOnline;
+                        activePeer.lastSeen = data.lastSeen;
+                        if (data.avatar) activePeer.avatar = data.avatar;
+                        if (data.about) activePeer.about = data.about;
+                        updateHeaderStatus();
+                        const modal = document.getElementById('peer-profile-modal');
+                        if (modal.style.display === 'flex') renderPeerProfile(activePeer);
+                    }
+                    updateSidebar();
+                }
+            });
+
+            socket.on('private message', (data) => {
+                let peer = normalizeKey(data.fromUsername);
+                if (!chatsData[peer]) chatsData[peer] = [];
+                const isCurrentActive = activePeer && activePeer.username === peer;
+                if (!peerInfoCache[peer]) peerInfoCache[peer] = {};
+                if (data.senderName) peerInfoCache[peer].name = data.senderName;
+                if (data.avatar) peerInfoCache[peer].avatar = data.avatar;
+
+                const newMsg = {
+                    id: data.id || Date.now().toString(),
+                    text: data.text,
+                    type: data.type,
+                    url: data.url,
+                    mimeType: data.mimeType || '',
+                    time: data.time,
+                    isMine: false,
+                    read: isCurrentActive,
+                    sending: false,
+                    reactions: {},
+                    replyTo: data.replyTo || null,
+                    senderName: data.senderName || peer
+                };
+                chatsData[peer].push(newMsg);
+
+                if (isCurrentActive) {
+                    socket.emit('mark read', { fromUsername: peer });
+                    appendMessage(peer, newMsg);
+                } else {
+                    const peerInfo = peerInfoCache[peer] || { name: peer, avatar: '' };
+                    const avatarUrl = getAvatarUrl(peerInfo.avatar, peerInfo.name);
+                    showDesktopNotification(peerInfo.name || peer, newMsg.text || '📎 Медиа', avatarUrl);
+                }
+                saveChatsToStorage();
+                updateSidebar();
+            });
+
+            socket.on('message reaction', (data) => {
+                let peer = normalizeKey(data.fromUsername);
+                if (chatsData[peer]) {
+                    const msg = chatsData[peer].find(m => m.id === data.msgId);
+                    if (msg) {
+                        if (!msg.reactions) msg.reactions = {};
+                        msg.reactions[peer] = data.reaction;
+                        saveChatsToStorage();
+                        if (activePeer && activePeer.username === peer) {
+                            const area = document.getElementById('messages-area');
+                            const existingBubble = document.getElementById(`msg-bubble-${msg.id}`);
+                            if (existingBubble) {
+                                const newBubble = createBubbleElement(msg, peer);
+                                existingBubble.replaceWith(newBubble);
+                            }
+                        }
+                    }
+                }
+            });
+
+            socket.on('messages read', (data) => {
+                let peer = normalizeKey(data.byUsername);
+                if (chatsData[peer]) {
+                    chatsData[peer].forEach(m => { if (m.isMine) m.read = true; });
+                    saveChatsToStorage();
+                    if (activePeer && activePeer.username === peer) renderMessages(peer);
+                    updateSidebar();
+                }
+            });
+
+            socket.on('profile data', (profile) => {
+                if (profile && profile.username) {
+                    const username = normalizeKey(profile.username);
+                    peerInfoCache[username] = profile;
+                    if (activePeer && activePeer.username === username) {
+                        activePeer = { ...activePeer, ...profile };
+                        updateHeaderStatus();
+                        const modal = document.getElementById('peer-profile-modal');
+                        if (modal.style.display === 'flex') renderPeerProfile(profile);
+                    }
+                }
+            });
+
+            socket.on('chat theme changed', (data) => {
+                const { username, themeColor } = data;
+                const peer = normalizeKey(username);
+                if (!peerInfoCache[peer]) peerInfoCache[peer] = {};
+                peerInfoCache[peer].chatTheme = themeColor;
+                saveChatsToStorage();
+                if (activePeer && activePeer.username === peer) {
+                    applyChatTheme(peer);
+                    const colorName = THEME_COLORS.find(c => c.color === themeColor)?.name || 'цвет';
+                    addSystemMessage(peer, `Собеседник изменил тему на «${colorName}»`);
+                }
+                const modal = document.getElementById('peer-profile-modal');
+                if (modal.style.display === 'flex' && activePeer && activePeer.username === peer) {
+                    renderPeerProfile(activePeer);
+                }
+                updateSidebar();
+            });
+
+            socket.on('user typing', (data) => {
+                const peer = normalizeKey(data.username);
+                if (activePeer && activePeer.username === peer) {
+                    showTypingIndicator(true);
+                }
+            });
+            socket.on('user stopped typing', (data) => {
+                const peer = normalizeKey(data.username);
+                if (activePeer && activePeer.username === peer) {
+                    showTypingIndicator(false);
+                }
+            });
+        }
+
+        function startTyping() {
+            if (!activePeer || activePeer.isSaved) return;
+            if (typingTimeout) clearTimeout(typingTimeout);
+            socket.emit('typing', { toUsername: activePeer.username });
+            typingTimeout = setInterval(() => {
+                if (document.activeElement === document.getElementById('msg-input')) {
+                    socket.emit('typing', { toUsername: activePeer.username });
+                } else {
+                    clearInterval(typingTimeout);
+                    typingTimeout = null;
+                }
+            }, 3000);
+        }
+
+        function stopTyping() {
+            if (typingTimeout) {
+                clearInterval(typingTimeout);
+                typingTimeout = null;
+            }
+            if (activePeer && !activePeer.isSaved) {
+                socket.emit('stop typing', { toUsername: activePeer.username });
+            }
+        }
+
+        function showTypingIndicator(show) {
+            const sub = document.getElementById('active-header-sub');
+            if (show && !activePeer.isSaved) {
+                sub.innerHTML = 'печатает <span class="typing-dots"><span></span><span></span><span></span></span>';
+                sub.className = '';
+            } else {
+                updateHeaderStatus();
+            }
+        }
+
+        function handleSearch() {
+            const q = document.getElementById('search-input').value.trim();
+            if (q.length > 0) socket.emit('search user', q);
+            else updateSidebar();
+        }
+
+        function renderSearchResults(results) {
+            const chatList = document.getElementById('chat-list');
+            chatList.innerHTML = '';
+            results.forEach(u => {
+                if (u.username === myProfile.username) return;
+                const username = normalizeKey(u.username);
+                peerInfoCache[username] = u;
+                const div = document.createElement('div');
+                div.className = 'chat-item';
+                div.onclick = () => selectChat(username, u.name, u.avatar, false, u.isOnline, u.lastSeen, u.about);
+                div.innerHTML = `
+                    <div class="avatar-container">
+                        <img class="avatar-img" src="${getAvatarUrl(u.avatar, u.name)}">
+                    </div>
+                    <div class="chat-item-info">
+                        <div class="chat-item-header">
+                            <span class="chat-item-title">${u.name}</span>
+                        </div>
+                        <div class="chat-item-bottom">
+                            <span class="chat-item-preview">${u.username}</span>
+                        </div>
+                    </div>
+                `;
+                chatList.appendChild(div);
+            });
+            saveChatsToStorage();
+        }
+
+        function updateSidebar() {
+            const chatList = document.getElementById('chat-list');
+            chatList.innerHTML = '';
+            const savedMsgs = chatsData[SAVED_MESSAGES_KEY] || [];
+            const lastSavedMsg = savedMsgs[savedMsgs.length - 1];
+
+            const savedDiv = document.createElement('div');
+            savedDiv.className = `chat-item ${activePeer && activePeer.isSaved ? 'active' : ''}`;
+            savedDiv.onclick = () => selectChat(SAVED_MESSAGES_KEY, 'Избранное', '', true);
+            savedDiv.innerHTML = `
+                <div class="avatar-container">
+                    <div class="avatar-img saved-avatar"><i class="fa-solid fa-bookmark"></i></div>
+                </div>
+                <div class="chat-item-info">
+                    <div class="chat-item-header">
+                        <span class="chat-item-title">Избранное</span>
+                        <span class="chat-item-time">${lastSavedMsg ? lastSavedMsg.time : ''}</span>
+                    </div>
+                    <div class="chat-item-bottom">
+                        <span class="chat-item-preview">${lastSavedMsg ? (lastSavedMsg.text || '['+lastSavedMsg.type+']') : 'Сохранённые сообщения'}</span>
+                    </div>
+                </div>
+            `;
+            chatList.appendChild(savedDiv);
+
+            Object.keys(chatsData).forEach(peerKey => {
+                if (peerKey === SAVED_MESSAGES_KEY) return;
+                const msgs = chatsData[peerKey] || [];
+                const lastMsg = msgs[msgs.length - 1];
+                const info = peerInfoCache[peerKey] || { name: peerKey, avatar: '', isOnline: false, about: '' };
+                const unreadCount = msgs.filter(m => !m.isMine && !m.read).length;
+
+                const div = document.createElement('div');
+                div.className = `chat-item ${activePeer && activePeer.username === peerKey ? 'active' : ''}`;
+                div.onclick = () => selectChat(peerKey, info.name, info.avatar, false, info.isOnline, info.lastSeen, info.about);
+
+                let previewContent = '';
+                if (lastMsg) {
+                    let statusHtml = '';
+                    if (lastMsg.isMine) {
+                        statusHtml = lastMsg.read ? `<i class="fa-solid fa-check-double preview-status read"></i>` : `<i class="fa-solid fa-check preview-status"></i>`;
+                    }
+                    const text = lastMsg.text || '[' + lastMsg.type + ']';
+                    previewContent = `${statusHtml}${text}`;
+                } else {
+                    previewContent = 'Нет сообщений';
+                }
+
+                div.innerHTML = `
+                    <div class="avatar-container">
+                        <img class="avatar-img" src="${getAvatarUrl(info.avatar, info.name)}">
+                    </div>
+                    <div class="chat-item-info">
+                        <div class="chat-item-header">
+                            <span class="chat-item-title">${info.name}</span>
+                            <span class="chat-item-time">${lastMsg ? lastMsg.time : ''}</span>
+                        </div>
+                        <div class="chat-item-bottom">
+                            <span class="chat-item-preview">${previewContent}</span>
+                            ${unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : ''}
+                        </div>
+                    </div>
+                `;
+                chatList.appendChild(div);
+            });
+        }
+
+        function selectChat(username, name, avatar, isSaved = false, isOnline = false, lastSeen = null, about = '') {
+            username = normalizeKey(username);
+            activePeer = { username, name, avatar, isSaved, isOnline, lastSeen, about: about || (peerInfoCache[username] ? peerInfoCache[username].about : '') };
+            document.body.classList.add('mobile-chat-open');
+
+            const headerAvatar = document.getElementById('active-header-avatar');
+            const headerSavedIcon = document.getElementById('saved-header-icon');
+            const headerName = document.getElementById('active-header-name');
+
+            if (isSaved) {
+                headerAvatar.style.display = 'none';
+                headerSavedIcon.style.display = 'flex';
+                headerName.innerText = 'Избранное';
+            } else {
+                headerSavedIcon.style.display = 'none';
+                headerAvatar.style.display = 'block';
+                headerAvatar.src = getAvatarUrl(avatar, name);
+                headerName.innerText = name;
+            }
+
+            if (!isSaved && peerInfoCache[username] && peerInfoCache[username].chatTheme) {
+                applyChatTheme(username);
+            } else if (!isSaved) {
+                document.documentElement.style.setProperty('--chat-theme-color', THEME_COLORS[0].color);
+                document.documentElement.style.setProperty('--tg-blue', THEME_COLORS[0].color);
+                document.documentElement.style.setProperty('--unread-badge', THEME_COLORS[0].color);
+                document.documentElement.style.setProperty('--reply-border', THEME_COLORS[0].color);
+            }
+
+            updateHeaderStatus();
+
+            if (!isSaved && chatsData[username]) {
+                chatsData[username].forEach(m => { if (!m.isMine) m.read = true; });
+                socket.emit('mark read', { fromUsername: username });
+                saveChatsToStorage();
+            }
+
+            cancelReply();
+            renderMessages(username);
+            updateSidebar();
+        }
+
+        function updateHeaderStatus() {
+            const sub = document.getElementById('active-header-sub');
+            const nameEl = document.getElementById('active-header-name');
+            if (!activePeer || activePeer.isSaved) {
+                sub.innerText = 'Ваше личное пространство';
+                sub.className = '';
+                const dot = nameEl.querySelector('.online-dot');
+                if (dot) dot.remove();
+                return;
+            }
+            const dot = nameEl.querySelector('.online-dot');
+            if (activePeer.isOnline) {
+                if (!dot) {
+                    const span = document.createElement('span');
+                    span.className = 'online-dot';
+                    nameEl.appendChild(span);
+                }
+                sub.innerText = 'в сети';
+                sub.className = 'online';
+            } else {
+                if (dot) dot.remove();
+                sub.innerText = activePeer.lastSeen ? `был(а) в ${activePeer.lastSeen}` : 'был(а) недавно';
+                sub.className = '';
+            }
+        }
+
+        function closeMobileChat() { document.body.classList.remove('mobile-chat-open'); }
+
+        function fetchPeerProfile(username) {
+            if (socket) socket.emit('get profile', username);
+        }
+
+        function viewPeerProfile() {
+            if (!activePeer || activePeer.isSaved) return;
+            const cached = peerInfoCache[activePeer.username] || activePeer;
+            renderPeerProfile(cached);
+            document.getElementById('peer-profile-modal').style.display = 'flex';
+            fetchPeerProfile(activePeer.username);
+        }
+
+        function renderPeerProfile(profile) {
+            if (!profile) return;
+            const avatar = getAvatarUrl(profile.avatar, profile.name);
+            document.getElementById('peer-avatar').src = avatar;
+            document.getElementById('peer-name').innerText = profile.name || profile.username;
+            document.getElementById('peer-username').innerText = profile.username;
+            const statusEl = document.getElementById('peer-status-text');
+            if (profile.isOnline) {
+                statusEl.innerText = 'в сети';
+                statusEl.className = 'peer-profile-status online';
+            } else {
+                statusEl.innerText = profile.lastSeen ? `был(а) в ${profile.lastSeen}` : 'был(а) недавно';
+                statusEl.className = 'peer-profile-status';
+            }
+            document.getElementById('peer-about').innerText = (profile.about && profile.about.trim()) ? profile.about : 'Описание отсутствует';
+
+            const themeContainer = document.getElementById('theme-colors');
+            themeContainer.innerHTML = '';
+            const currentTheme = profile.chatTheme || THEME_COLORS[0].color;
+            THEME_COLORS.forEach(({ name, color }) => {
+                const circle = document.createElement('div');
+                circle.className = 'theme-color-circle' + (color === currentTheme ? ' active' : '');
+                circle.style.backgroundColor = color;
+                circle.title = name;
+                circle.onclick = () => {
+                    if (activePeer && activePeer.username === profile.username) {
+                        changeChatTheme(activePeer.username, color);
+                    }
+                };
+                themeContainer.appendChild(circle);
+            });
+
+            document.getElementById('contact-name-edit').value = peerInfoCache[profile.username]?.contactName || profile.name || '';
+            document.getElementById('contact-edit-area').style.display = 'none';
+            contactEditMode = false;
+        }
+
+        function toggleContactEdit() {
+            const area = document.getElementById('contact-edit-area');
+            if (area.style.display === 'none') {
+                area.style.display = 'block';
+                document.getElementById('contact-name-edit').value = peerInfoCache[activePeer.username]?.contactName || activePeer.name || '';
+            } else {
+                area.style.display = 'none';
+            }
+        }
+
+        function saveContactEdit() {
+            if (!activePeer) return;
+            const name = document.getElementById('contact-name-edit').value.trim();
+            if (name) {
+                if (!peerInfoCache[activePeer.username]) peerInfoCache[activePeer.username] = {};
+                peerInfoCache[activePeer.username].contactName = name;
+                document.getElementById('peer-name').innerText = name;
+                document.getElementById('active-header-name').innerText = name;
+                updateSidebar();
+                saveChatsToStorage();
+            }
+            toggleContactEdit();
+        }
+
+        function changeContactAvatar() {
+            document.getElementById('contact-avatar-input').click();
+        }
+
+        function handleContactAvatarChange(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const dataUrl = ev.target.result;
+                if (activePeer) {
+                    if (!peerInfoCache[activePeer.username]) peerInfoCache[activePeer.username] = {};
+                    peerInfoCache[activePeer.username].contactAvatar = dataUrl;
+                    document.getElementById('peer-avatar').src = dataUrl;
+                    document.getElementById('active-header-avatar').src = dataUrl;
+                    updateSidebar();
+                    saveChatsToStorage();
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function changeChatTheme(username, color) {
+            const peer = normalizeKey(username);
+            if (!peerInfoCache[peer]) peerInfoCache[peer] = {};
+            peerInfoCache[peer].chatTheme = color;
+            saveChatsToStorage();
+            if (activePeer && activePeer.username === peer) {
+                applyChatTheme(peer);
+                const colorName = THEME_COLORS.find(c => c.color === color)?.name || 'цвет';
+                addSystemMessage(peer, `Вы изменили тему на «${colorName}»`);
+                renderPeerProfile(activePeer);
+            }
+            socket.emit('change chat theme', { toUsername: peer, themeColor: color });
+        }
+
+        function closePeerProfileAndFocus() {
+            document.getElementById('peer-profile-modal').style.display = 'none';
+            const input = document.getElementById('msg-input');
+            setTimeout(() => input.focus(), 100);
+        }
+
+        // --- Медиа редактор ---
+        function handleFileSelected(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (!activePeer) {
+                alert('Сначала выберите чат!');
+                e.target.value = '';
+                return;
+            }
+            pendingMediaFile = file;
+            const isImg = file.type.startsWith('image/');
+            const isVid = file.type.startsWith('video/');
+            const imgElem = document.getElementById('editor-image');
+            const vidElem = document.getElementById('editor-video');
+            const toolsImg = document.getElementById('editor-tools-img');
+            if (cropperInstance) { cropperInstance.destroy(); cropperInstance = null; }
+
+            if (isImg) {
+                document.getElementById('editor-title').innerText = 'Кадрирование и поворот';
+                vidElem.style.display = 'none';
+                imgElem.style.display = 'block';
+                toolsImg.style.display = 'flex';
+                imgElem.src = URL.createObjectURL(file);
+                document.getElementById('media-editor-modal').style.display = 'flex';
+                cropperInstance = new Cropper(imgElem, {
+                    viewMode: 1,
+                    autoCropArea: 0.9,
+                    responsive: true,
+                    background: false
+                });
+            } else if (isVid) {
+                document.getElementById('editor-title').innerText = 'Предпросмотр видео';
+                imgElem.style.display = 'none';
+                toolsImg.style.display = 'none';
+                vidElem.style.display = 'block';
+                vidElem.src = URL.createObjectURL(file);
+                document.getElementById('media-editor-modal').style.display = 'flex';
+            } else {
+                uploadAndSendFile(file);
+            }
+            e.target.value = '';
+        }
+
+        function rotateEditorImage(deg) { if (cropperInstance) cropperInstance.rotate(deg); }
+        function setCropAspect(ratio) { if (cropperInstance) cropperInstance.setAspectRatio(ratio); }
+
+        function closeMediaEditor() {
+            document.getElementById('media-editor-modal').style.display = 'none';
+            if (cropperInstance) { cropperInstance.destroy(); cropperInstance = null; }
+            pendingMediaFile = null;
+        }
+
+        function confirmSendMedia() {
+            if (!pendingMediaFile) return;
+            if (cropperInstance) {
+                cropperInstance.getCroppedCanvas().toBlob((blob) => {
+                    const editedFile = new File([blob], pendingMediaFile.name, { type: pendingMediaFile.type });
+                    closeMediaEditor();
+                    uploadAndSendFile(editedFile);
+                }, pendingMediaFile.type || 'image/jpeg');
+            } else {
+                const fileToSend = pendingMediaFile;
+                closeMediaEditor();
+                uploadAndSendFile(fileToSend);
+            }
+        }
+
+        function uploadAndSendFile(file) {
+            const isVideo = file.type.startsWith('video/');
+            const isImg = file.type.startsWith('image/');
+            const type = isVideo ? 'video-file' : (isImg ? 'image' : 'file');
+            const tempUrl = URL.createObjectURL(file);
+            const msgId = Date.now().toString() + Math.random().toString(36).substring(2, 5);
+
+            const msgObj = sendMsgPayload(type, '', tempUrl, file.type, true, msgId);
+            if (!msgObj) return;
+
+            const xhr = new XMLHttpRequest();
+            const formData = new FormData();
+            formData.append('media', file);
+
+            xhr.upload.onprogress = (event) => {
+                if (event.lengthComputable) {
+                    const percent = Math.round((event.loaded / event.total) * 100);
+                    updateUploadProgress(msgId, percent);
+                }
+            };
+
+            xhr.onload = function() {
+                if (xhr.status === 200) {
+                    const data = JSON.parse(xhr.responseText);
+                    if (data.url) {
+                        const msgObj = chatsData[activePeer.username].find(m => m.id === msgId);
+                        if (msgObj) {
+                            msgObj.url = data.url;
+                            msgObj.sending = false;
+                            if (!activePeer.isSaved) {
+                                socket.emit('private message', {
+                                    id: msgObj.id,
+                                    toUsername: activePeer.username,
+                                    senderName: myProfile.name,
+                                    avatar: myProfile.avatar,
+                                    type: msgObj.type,
+                                    text: msgObj.text,
+                                    url: msgObj.url,
+                                    mimeType: msgObj.mimeType,
+                                    time: msgObj.time,
+                                    replyTo: msgObj.replyTo
+                                });
+                            }
+                            saveChatsToStorage();
+                            const area = document.getElementById('messages-area');
+                            const existingBubble = document.getElementById(`msg-bubble-${msgObj.id}`);
+                            if (existingBubble) {
+                                const newBubble = createBubbleElement(msgObj, activePeer.username);
+                                existingBubble.replaceWith(newBubble);
+                            }
+                        }
+                    }
+                } else {
+                    alert('Ошибка при загрузке медиа');
+                }
+            };
+            xhr.onerror = function() { alert('Ошибка сети!'); };
+            xhr.open('POST', '/upload', true);
+            xhr.send(formData);
+        }
+
+        function createBubbleElement(msg, peerKey) {
+            const bubble = document.createElement('div');
+            if (msg.type === 'system') {
+                bubble.className = 'msg-system';
+                bubble.id = `msg-bubble-${msg.id}`;
+                bubble.innerText = msg.text;
+                return bubble;
+            }
+
+            const isOut = msg.isMine;
+            bubble.className = `msg-bubble ${isOut ? 'msg-outgoing' : ''}`;
+            bubble.id = `msg-bubble-${msg.id}`;
+
+            let html = '';
+
+            if (msg.replyTo) {
+                html += `
+                    <div class="reply-quote-box">
+                        <div class="reply-quote-author">${msg.replyTo.author}</div>
+                        <div class="reply-quote-text">${msg.replyTo.text}</div>
+                    </div>
+                `;
+            }
+
+            const isMedia = msg.type === 'image' || msg.type === 'video-file';
+
+            let statusIcon = '';
+            if (isOut && !activePeer.isSaved) {
+                if (msg.sending) {
+                    statusIcon = `<i class="fa-regular fa-clock msg-status-icon sending"></i>`;
+                } else if (msg.read) {
+                    statusIcon = `<i class="fa-solid fa-check-double msg-status-icon read"></i>`;
+                } else {
+                    statusIcon = `<i class="fa-solid fa-check msg-status-icon"></i>`;
+                }
+            }
+
+            if (isMedia) {
+                html += `<div class="media-container ${msg.sending ? 'media-loading' : ''}">`;
+                if (msg.type === 'image') {
+                    html += `<img class="msg-media" src="${msg.url}" alt="image">`;
+                } else {
+                    html += `<video class="msg-media" controls src="${msg.url}"></video>`;
+                }
+                if (msg.sending) {
+                    html += `
+                        <div id="overlay-${msg.id}" class="upload-overlay">
+                            <svg class="progress-ring">
+                                <circle id="circle-${msg.id}" class="progress-ring-circle" r="20" cx="22" cy="22"/>
+                            </svg>
+                            <span id="percent-${msg.id}">0%</span>
+                        </div>
+                    `;
+                }
+                html += `
+                    <div class="msg-meta media-meta">
+                        <span>${msg.time}</span>
+                        ${statusIcon}
+                    </div>
+                `;
+                html += `</div>`;
+            } else if (msg.type === 'file') {
+                html += `<a href="${msg.url}" target="_blank" style="color:#64b5f6; text-decoration:underline;"><i class="fa-solid fa-file"></i> Скачать файл</a>`;
+            }
+
+            if (msg.text && msg.type !== 'audio') {
+                html += `<div style="margin-top: 4px;">${msg.text}</div>`;
+            }
+
+            if (!isMedia && msg.type !== 'file') {
+                html += `
+                    <div class="msg-meta">
+                        <span>${msg.time}</span>
+                        ${statusIcon}
+                    </div>
+                `;
+            }
+
+            html += `<button class="btn-reply-msg" title="Ответить" onclick="event.stopPropagation(); setReplyMessage(${JSON.stringify(msg).replace(/"/g, '&quot;')})"><i class="fa-solid fa-reply"></i></button>`;
+
+            const reactions = msg.reactions || {};
+            const reactionKeys = Object.keys(reactions);
+            if (reactionKeys.length > 0) {
+                html += `<div class="reactions-container">`;
+                reactionKeys.forEach(user => {
+                    html += `<div class="reaction-chip"><span>${reactions[user]}</span></div>`;
+                });
+                html += `</div>`;
+            }
+
+            html += `
+                <div id="reactions-picker-${msg.id}" class="reactions-picker" style="display:none;">
+                    <span class="reaction-btn" onclick="addReaction('${msg.id}', '❤️')">❤️</span>
+                    <span class="reaction-btn" onclick="addReaction('${msg.id}', '👍')">👍</span>
+                    <span class="reaction-btn" onclick="addReaction('${msg.id}', '🔥')">🔥</span>
+                    <span class="reaction-btn" onclick="addReaction('${msg.id}', '😂')">😂</span>
+                    <span class="reaction-btn" onclick="addReaction('${msg.id}', '😮')">😮</span>
+                </div>
+            `;
+
+            bubble.innerHTML = html;
+            bubble.onclick = (e) => toggleReactionsPicker(msg.id, e);
+            return bubble;
+        }
+
+        function appendMessage(peerKey, msg) {
+            const area = document.getElementById('messages-area');
+            const bubble = createBubbleElement(msg, peerKey);
+            area.appendChild(bubble);
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function sendTextMessage() {
+            const input = document.getElementById('msg-input');
+            const text = input.value.trim();
+            if (!text) return;
+            const msgObj = sendMsgPayload('text', text, null);
+            if (msgObj) {
+                input.value = '';
+                setTimeout(() => input.focus(), 0);
+            }
+        }
+
+        function sendMsgPayload(type, text, mediaUrl, mimeType = '', isSending = false, customMsgId = null) {
+            if (!activePeer || !activePeer.username) {
+                alert('Выберите чат перед отправкой!');
+                return null;
+            }
+            const peerKey = activePeer.username;
+            if (!chatsData[peerKey]) chatsData[peerKey] = [];
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const msgId = customMsgId || (Date.now().toString() + Math.random().toString(36).substring(2, 5));
+            const replyData = currentReplyMsg ? {
+                id: currentReplyMsg.id,
+                author: currentReplyMsg.senderName || (currentReplyMsg.isMine ? myProfile.name : activePeer.name),
+                text: currentReplyMsg.text || '[' + (currentReplyMsg.type || 'Медиа') + ']'
+            } : null;
+
+            const msgObject = {
+                id: msgId,
+                text: text,
+                type: type,
+                url: mediaUrl,
+                mimeType: mimeType,
+                time: time,
+                isMine: true,
+                read: activePeer.isSaved,
+                sending: isSending,
+                reactions: {},
+                replyTo: replyData,
+                senderName: myProfile.name
+            };
+
+            chatsData[peerKey].push(msgObject);
+
+            if (!isSending && !activePeer.isSaved) {
+                socket.emit('private message', {
+                    id: msgId,
+                    toUsername: peerKey,
+                    senderName: myProfile.name,
+                    avatar: myProfile.avatar,
+                    type: type,
+                    text: text,
+                    url: mediaUrl,
+                    mimeType: mimeType,
+                    time: time,
+                    replyTo: replyData
+                });
+            }
+
+            cancelReply();
+            saveChatsToStorage();
+            appendMessage(peerKey, msgObject);
+            updateSidebar();
+            return msgObject;
+        }
+
+        function updateUploadProgress(msgId, percent) {
+            const text = document.getElementById(`percent-${msgId}`);
+            const circle = document.getElementById(`circle-${msgId}`);
+            if (text) text.innerText = `${percent}%`;
+            if (circle) {
+                const circumference = 126;
+                const offset = circumference - (percent / 100) * circumference;
+                circle.style.strokeDashoffset = offset;
+            }
+        }
+
+        function setReplyMessage(msg) {
+            currentReplyMsg = msg;
+            document.getElementById('reply-preview-author').innerText = msg.senderName || (msg.isMine ? myProfile.name : activePeer.name);
+            document.getElementById('reply-preview-text').innerText = msg.text || '[' + (msg.type || 'Медиа') + ']';
+            document.getElementById('reply-preview-bar').style.display = 'flex';
+        }
+
+        function cancelReply() {
+            currentReplyMsg = null;
+            document.getElementById('reply-preview-bar').style.display = 'none';
+        }
+
+        function toggleReactionsPicker(msgId, e) {
+            e.stopPropagation();
+            closeReactionsPicker();
+            activePickerMsgId = msgId;
+            const picker = document.getElementById(`reactions-picker-${msgId}`);
+            if (picker) picker.style.display = 'flex';
+        }
+
+        function closeReactionsPicker() {
+            if (activePickerMsgId) {
+                const picker = document.getElementById(`reactions-picker-${activePickerMsgId}`);
+                if (picker) picker.style.display = 'none';
+                activePickerMsgId = null;
+            }
+        }
+
+        function addReaction(msgId, emoji) {
+            if (!activePeer || activePeer.isSaved) return;
+            const msgs = chatsData[activePeer.username];
+            if (!msgs) return;
+            const msg = msgs.find(m => m.id === msgId);
+            if (msg) {
+                if (!msg.reactions) msg.reactions = {};
+                msg.reactions[myProfile.username] = emoji;
+                socket.emit('message reaction', {
+                    toUsername: activePeer.username,
+                    msgId: msgId,
+                    reaction: emoji
+                });
+                saveChatsToStorage();
+                const area = document.getElementById('messages-area');
+                const existingBubble = document.getElementById(`msg-bubble-${msgId}`);
+                if (existingBubble) {
+                    const newBubble = createBubbleElement(msg, activePeer.username);
+                    existingBubble.replaceWith(newBubble);
+                }
+            }
+        }
+
+        function renderMessages(peerKey) {
+            const area = document.getElementById('messages-area');
+            area.innerHTML = '';
+            const msgs = chatsData[peerKey] || [];
+            msgs.forEach(msg => {
+                const bubble = createBubbleElement(msg, peerKey);
+                area.appendChild(bubble);
+            });
+            area.scrollTop = area.scrollHeight;
+        }
+    </script>
+</body>
+</html>
